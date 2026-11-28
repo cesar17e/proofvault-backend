@@ -4,7 +4,7 @@ import math
 import time
 from collections.abc import Sequence
 from numbers import Real
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Literal, Protocol
 
 import voyageai
 from voyageai.error import (
@@ -40,7 +40,7 @@ class _VoyageClient(Protocol):
 
 
 class VoyageEmbeddingProvider:
-    """Generate validated document embeddings through Voyage AI."""
+    """Generate validated document and query embeddings through Voyage AI."""
 
     name = "voyage"
     dimensions = EMBEDDING_DIMENSIONS
@@ -80,19 +80,27 @@ class VoyageEmbeddingProvider:
             self._client = client
 
     def embed_documents(self, texts: Sequence[str]) -> EmbeddingBatch:
-        source_texts = _validate_inputs(texts)
+        return self._embed(_validate_inputs(texts), input_type="document")
 
-        response = self._request_documents(source_texts)
+    def embed_query(self, query: str) -> EmbeddingBatch:
+        if not isinstance(query, str) or not query.strip():
+            raise InvalidEmbeddingInputError(
+                "Embedding query must be a non-blank string"
+            )
+        return self._embed([query], input_type="query")
 
-        return _validate_response(response, expected_count=len(source_texts))
-
-    def _request_documents(self, source_texts: list[str]) -> Any:
+    def _embed(
+        self,
+        source_texts: list[str],
+        *,
+        input_type: Literal["document", "query"],
+    ) -> EmbeddingBatch:
         for attempt in range(self._max_retries + 1):
             try:
-                return self._client.embed(
+                response = self._client.embed(
                     texts=source_texts,
                     model=self.model,
-                    input_type="document",
+                    input_type=input_type,
                     truncation=False,
                     output_dtype="float",
                     output_dimension=self.dimensions,
@@ -103,6 +111,10 @@ class VoyageEmbeddingProvider:
                 self._sleep(min(2**attempt, 4))
             except Exception as error:
                 raise _safe_provider_error(error) from None
+            else:
+                return _validate_response(
+                    response, expected_count=len(source_texts)
+                )
 
         raise AssertionError("unreachable embedding retry state")
 

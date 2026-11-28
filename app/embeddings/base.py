@@ -37,7 +37,7 @@ class EmbeddingBatch:
 
 
 class EmbeddingProvider(Protocol):
-    """Interface consumed by indexing now and semantic search later."""
+    """Embedding operations for document indexing and semantic retrieval."""
 
     name: str
     model: str
@@ -45,4 +45,7 @@ class EmbeddingProvider(Protocol):
 
     def embed_documents(self, texts: Sequence[str]) -> EmbeddingBatch:
         """Embed stored content for later retrieval."""
+
+    def embed_query(self, query: str) -> EmbeddingBatch:
+        """Return one embedding for a search query, with optional token usage."""
 
