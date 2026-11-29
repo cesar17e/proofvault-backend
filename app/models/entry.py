@@ -2,6 +2,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -10,9 +11,17 @@ from sqlalchemy import (
     Uuid,
     text,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
+
+
+_SEARCH_VECTOR_EXPRESSION = """
+    setweight(to_tsvector('pg_catalog.english'::regconfig, coalesce(title, '')), 'A')
+    || setweight(to_tsvector('pg_catalog.english'::regconfig, coalesce(statement, '')), 'A')
+    || setweight(to_tsvector('pg_catalog.english'::regconfig, coalesce(topic, '')), 'B')
+"""
 
 
 class Entry(TimestampMixin, Base):
@@ -58,6 +67,7 @@ class Entry(TimestampMixin, Base):
             "owner_id",
             "course_id",
         ),
+        Index("ix_entries_search_vector", "search_vector", postgresql_using="gin"),
         {"schema": "proofvault"},
     )
 
@@ -101,6 +111,12 @@ class Entry(TimestampMixin, Base):
     topic: Mapped[str | None] = mapped_column(
         String(100),
         nullable=True,
+    )
+
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(_SEARCH_VECTOR_EXPRESSION, persisted=True),
+        deferred=True,
     )
 
     source_reference: Mapped[str | None] = mapped_column(
